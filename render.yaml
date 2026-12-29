@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: vm-impressora-live-bridge
+    runtime: node
+    plan: free
+    rootDir: bridge
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: TIKTOK_USERNAME
+        value: vilson_vibes
+      - key: NODE_VERSION
+        value: 20
