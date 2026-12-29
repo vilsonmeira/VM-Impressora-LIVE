@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 import androidx.compose.runtime.DisposableEffect
 import java.text.SimpleDateFormat
 import java.util.*
@@ -39,7 +43,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-data class PrintJob(val name: String, val type: String, val time: String, val photo: Uri? = null, val image: Bitmap? = null)
+data class PrintJob(val name: String, val type: String, val time: String, val photo: Uri? = null, val image: Bitmap? = null, val photoUrl: String? = null)
 
 @Composable
 fun VMTheme(content: @Composable () -> Unit) {
@@ -65,20 +69,49 @@ fun PrinterHome() {
     }
     var printing by remember { mutableStateOf(false) }
     var paperCount by remember { mutableIntStateOf(3) }
-    var username by remember { mutableStateOf("@vilson_vibes") }
-    var bridgeUrl by remember { mutableStateOf("wss://SEU-SERVIDOR/") }
+    val prefsContext = LocalContext.current
+    val prefs = remember { prefsContext.getSharedPreferences("vm-impressora", android.content.Context.MODE_PRIVATE) }
+    var username by remember { mutableStateOf(prefs.getString("username", "@vilson_vibes") ?: "@vilson_vibes") }
+    var bridgeUrl by remember { mutableStateOf(prefs.getString("bridgeUrl", "wss://vm-impressora-live.onrender.com/") ?: "wss://vm-impressora-live.onrender.com/") }
     var connectionStatus by remember { mutableStateOf("DESLIGADO") }
     val bridgeClient = remember { TikTokBridgeClient() }
-    DisposableEffect(Unit) { onDispose { bridgeClient.disconnect() } }
+    var voiceThanks by remember { mutableStateOf(prefs.getBoolean("voiceThanks", true)) }
+    val context = LocalContext.current
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember {
+        TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+    }
+    LaunchedEffect(ttsReady) {
+        if (ttsReady) {
+            tts.language = Locale("pt", "BR")
+            tts.setSpeechRate(1.05f)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            bridgeClient.disconnect()
+            tts.stop()
+            tts.shutdown()
+        }
+    }
+    val speakThanks: (String) -> Unit = { phrase ->
+        if (voiceThanks && ttsReady) {
+            tts.speak(phrase, TextToSpeech.QUEUE_ADD, null, "vm-thanks")
+        }
+    }
     var showSettings by remember { mutableStateOf(false) }
 
-    val addJob: (String, String) -> Unit = { name, type ->
-        jobs = listOf(PrintJob(name, type, now())) + jobs
+    val addJob: (String, String, String?) -> Unit = { name, type, avatar ->
+        jobs = (listOf(PrintJob(name, type, now(), photoUrl = avatar?.takeIf { it.isNotBlank() })) + jobs).take(100)
         paperCount++
         printing = true
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) addPhotoJob(uri, { jobs = it }, { paperCount = it }, paperCount, { printing = true })
+        if (uri != null) {
+            jobs = (listOf(PrintJob("Foto personalizada", "IMPRESSÃO MANUAL", now(), uri)) + jobs).take(100)
+            paperCount++
+            printing = true
+        }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
@@ -100,6 +133,72 @@ fun PrinterHome() {
         animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
         label = "paperOffset"
     )
+
+
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Configurações da LIVE") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it; prefs.edit().putString("username", it).apply() },
+                        label = { Text("Usuário TikTok (@)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = bridgeUrl,
+                        onValueChange = { bridgeUrl = it; prefs.edit().putString("bridgeUrl", it).apply() },
+                        label = { Text("Endereço da ponte WebSocket") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Status: $connectionStatus", fontSize = 12.sp)
+                    Text(
+                        "A ponte lê sua LIVE e manda os eventos com a foto de quem seguiu, curtiu, comentou ou mandou presente.",
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    connectionStatus = "CONECTANDO"
+                    bridgeClient.connect(bridgeUrl, { connectionStatus = it }, { user, kind, detail, avatar ->
+                        val label = when (kind) {
+                            "follow" -> "NOVO SEGUIDOR"
+                            "gift" -> "PRESENTE: $detail"
+                            "like" -> "CURTIU A LIVE"
+                            "comment" -> "COMENTÁRIO: $detail"
+                            "member" -> "ENTROU NA LIVE"
+                            "share" -> "COMPARTILHOU"
+                            else -> kind.uppercase()
+                        }
+                        addJob(user, label, avatar)
+                        when (kind) {
+                            "follow" -> speakThanks("Obrigado, $user, por seguir! Seja bem-vindo à LIVE!")
+                            "gift" -> speakThanks("Obrigado pelo presente, $user! Você é demais!")
+                            "share" -> speakThanks("Obrigado por compartilhar a LIVE, $user!")
+                            "member" -> speakThanks("Bem-vindo à LIVE, $user!")
+                        }
+                    })
+                    showSettings = false
+                }) { Text("CONECTAR LIVE") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        bridgeClient.disconnect()
+                        connectionStatus = "DESLIGADO"
+                    }) { Text("DESCONECTAR") }
+                    TextButton(onClick = { showSettings = false }) { Text("FECHAR") }
+                }
+            }
+        )
+    }
 
     Scaffold(containerColor = Color(0xFF080B14)) { padding ->
         LazyColumn(
@@ -128,6 +227,15 @@ fun PrinterHome() {
                     Text("TikTok LIVE", color = Color(0xFFFF4A9B), fontWeight = FontWeight.Bold)
                 }
             }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.RecordVoiceOver, null, tint = Color(0xFF00D9FF), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Agradecimento por voz", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = voiceThanks, onCheckedChange = { voiceThanks = it; prefs.edit().putBoolean("voiceThanks", it).apply() })
+                }
+                Text("A impressora fala o nome de quem seguir, mandar presente, compartilhar ou entrar na LIVE.", color = Color.LightGray, fontSize = 10.sp)
+            }
             item { PrinterMachine(printing, paperOffset, jobs.firstOrNull()) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -141,13 +249,13 @@ fun PrinterHome() {
                 Text("Teste sem TikTok: use os exemplos ou envie uma foto da galeria.", color = Color.LightGray, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DemoButton("Seguir", Icons.Default.PersonAdd, Modifier.weight(1f)) {
-                        addJob("Novo seguidor", "NOVO SEGUIDOR")
+                        addJob("Novo seguidor", "NOVO SEGUIDOR", null); speakThanks("Obrigado por seguir! Seja bem-vindo à LIVE!")
                     }
                     DemoButton("Curtir", Icons.Default.Favorite, Modifier.weight(1f)) {
-                        addJob("Fã da LIVE", "CURTIU A LIVE")
+                        addJob("Fã da LIVE", "CURTIU A LIVE", null)
                     }
                     DemoButton("Presente", Icons.Default.CardGiftcard, Modifier.weight(1f)) {
-                        addJob("Presente recebido", "PRESENTE")
+                        addJob("Presente recebido", "PRESENTE", null); speakThanks("Obrigado pelo presente! Você é demais!")
                     }
                 }
             }
@@ -176,51 +284,6 @@ fun PrinterHome() {
                     }
                 }
                 Text("MODO 2 • CÂMERA DO CELULAR — tire uma foto e envie para a impressora virtual.", color = Color.LightGray, fontSize = 10.sp)
-            }
-            if (showSettings) {
-                item {
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        label = { Text("Usuário TikTok (@)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = bridgeUrl,
-                        onValueChange = { bridgeUrl = it },
-                        label = { Text("Endereço da ponte WebSocket") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            bridgeClient.connect(bridgeUrl, { connectionStatus = it }, { user, kind, detail ->
-                                val label = when (kind) {
-                                    "follow" -> "NOVO SEGUIDOR"
-                                    "gift" -> "PRESENTE: $detail"
-                                    "like" -> "CURTIU A LIVE"
-                                    "comment" -> "COMENTÁRIO: $detail"
-                                    "member" -> "ENTROU NA LIVE"
-                                    "share" -> "COMPARTILHOU"
-                                    else -> kind.uppercase()
-                                }
-                                addJob(user, label)
-                            })
-                            connectionStatus = "CONECTANDO"
-                        }, modifier = Modifier.weight(1f)) { Text("CONECTAR LIVE") }
-                        OutlinedButton(onClick = {
-                            bridgeClient.disconnect()
-                            connectionStatus = "DESLIGADO"
-                        }, modifier = Modifier.weight(1f)) { Text("DESCONECTAR") }
-                    }
-                    Text(
-                        "A ponte precisa estar hospedada e online. Configure o endereço wss:// do servidor antes de conectar.",
-                        color = Color.LightGray,
-                        fontSize = 11.sp
-                    )
-                }
             }
             item { Text("FILA DE IMPRESSÃO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
             items(jobs) { job ->
@@ -252,7 +315,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.2.0 • 3 modos",
+                    "VM Soluções Digitais • Versão 0.3.0 • foto do seguidor + voz",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
@@ -277,13 +340,28 @@ fun addPhotoJob(
 @Composable
 fun PrinterMachine(printing: Boolean, paperOffset: Float, job: PrintJob?) {
     val context = LocalContext.current
-    val bitmap = remember(job?.photo, job?.image) {
+    val localBitmap = remember(job?.photo, job?.image) {
         job?.image ?: job?.photo?.let { uri ->
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (bounds.outWidth / sample > 900 || bounds.outHeight / sample > 900) sample *= 2
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
             }.getOrNull()
         }
     }
+    val remoteBitmap by produceState<Bitmap?>(initialValue = null, job?.photoUrl) {
+        value = job?.photoUrl?.let { url ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+            }
+        }
+    }
+    val bitmap = localBitmap ?: remoteBitmap
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
@@ -323,8 +401,8 @@ fun PrinterMachine(printing: Boolean, paperOffset: Float, job: PrintJob?) {
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "Foto escolhida para impressão",
-                    modifier = Modifier.size(width = 88.dp, height = 66.dp).clip(RoundedCornerShape(8.dp)),
+                    contentDescription = "Foto de quem interagiu na LIVE",
+                    modifier = Modifier.size(84.dp).clip(CircleShape),
                     contentScale = ContentScale.Crop
                 )
             }

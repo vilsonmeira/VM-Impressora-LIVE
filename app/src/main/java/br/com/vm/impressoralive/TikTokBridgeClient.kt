@@ -17,7 +17,7 @@ class TikTokBridgeClient {
     private var socket: WebSocket? = null
     private val main = Handler(Looper.getMainLooper())
 
-    fun connect(url: String, onStatus: (String) -> Unit, onEvent: (String, String, String) -> Unit) {
+    fun connect(url: String, onStatus: (String) -> Unit, onEvent: (String, String, String, String) -> Unit) {
         disconnect()
         val cleanUrl = url.trim()
         if (!cleanUrl.startsWith("wss://") && !cleanUrl.startsWith("ws://")) {
@@ -33,7 +33,15 @@ class TikTokBridgeClient {
                 try {
                     val json = JSONObject(text)
                     if (json.optString("type") == "status") {
-                        main.post { onStatus(json.optString("status", "Conectado")) }
+                        main.post {
+                            onStatus(when (json.optString("status")) {
+                                "live_connected" -> "AO VIVO • imprimindo eventos"
+                                "waiting_live" -> "PONTE CONECTADA • aguardando você entrar ao vivo"
+                                "bridge_connected" -> "PONTE CONECTADA • aguardando TikTok"
+                                "disconnected" -> "LIVE ENCERRADA • aguardando a próxima"
+                                else -> json.optString("status", "Conectado")
+                            })
+                        }
                     } else if (json.optString("type") == "event") {
                         val kind = json.optString("event")
                         val user = json.optString("username", "TikTok")
@@ -46,7 +54,7 @@ class TikTokBridgeClient {
                             "share" -> "COMPARTILHOU A LIVE"
                             else -> kind.uppercase()
                         }
-                        main.post { onEvent(user, kind, detail) }
+                        main.post { onEvent(user, kind, detail, json.optString("avatar", "")) }
                     }
                 } catch (_: Exception) { }
             }
