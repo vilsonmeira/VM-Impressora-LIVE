@@ -26,7 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.delay\nimport androidx.compose.runtime.DisposableEffect
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -110,7 +110,7 @@ fun PrinterHome() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(9.dp).background(Color(0xFF32E875), CircleShape))
                     Spacer(Modifier.width(7.dp))
-                    Text("MODO DEMONSTRAÇÃO", color = Color(0xFF32E875), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("TIKTOK: $connectionStatus", color = if (connectionStatus.contains("CONECT") || connectionStatus == "live_connected") Color(0xFF32E875) else Color(0xFFFFD166), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
                     Text("TikTok LIVE", color = Color(0xFFFF4A9B), fontWeight = FontWeight.Bold)
                 }
@@ -158,8 +158,37 @@ fun PrinterHome() {
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = bridgeUrl,
+                        onValueChange = { bridgeUrl = it },
+                        label = { Text("Endereço da ponte WebSocket") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            bridgeClient.connect(bridgeUrl, { connectionStatus = it }, { user, kind, detail ->
+                                val label = when (kind) {
+                                    "follow" -> "NOVO SEGUIDOR"
+                                    "gift" -> "PRESENTE: $detail"
+                                    "like" -> "CURTIU A LIVE"
+                                    "comment" -> "COMENTÁRIO: $detail"
+                                    "member" -> "ENTROU NA LIVE"
+                                    "share" -> "COMPARTILHOU"
+                                    else -> kind.uppercase()
+                                }
+                                addJob(user, label)
+                            })
+                            connectionStatus = "CONECTANDO"
+                        }, modifier = Modifier.weight(1f)) { Text("CONECTAR LIVE") }
+                        OutlinedButton(onClick = {
+                            bridgeClient.disconnect()
+                            connectionStatus = "DESLIGADO"
+                        }, modifier = Modifier.weight(1f)) { Text("DESCONECTAR") }
+                    }
                     Text(
-                        "A conexão automática com eventos TikTok será ativada em uma etapa separada.",
+                        "A ponte precisa estar hospedada e online. Configure o endereço wss:// do servidor antes de conectar.",
                         color = Color.LightGray,
                         fontSize = 11.sp
                     )
