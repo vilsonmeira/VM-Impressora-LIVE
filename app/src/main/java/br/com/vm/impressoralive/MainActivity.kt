@@ -128,6 +128,19 @@ fun PrinterHome() {
                     food.emoji
                 )
                 speakThanks("${food.name}! Tem ${food.vitamins}. É importante para ${food.bodyPart.lowercase()}.")
+            } else if (kind == "comment" && detail.trim().split(Regex("\\s+")).size <= 3 && detail.isNotBlank()) {
+                val suggestion = detail.trim().lowercase()
+                val updated = (foodSuggestions + suggestion).distinct().sorted()
+                foodSuggestions = updated
+                prefs.edit().putStringSet("foodSuggestions", updated.toSet()).apply()
+                addJobRef.value(
+                    "$user comentou: ${detail.trim()}",
+                    "SUGESTÃO RECEBIDA",
+                    avatar,
+                    "Obrigado pela participação, $user!\n\"$suggestion\" ainda não está na lista.\nGuardamos como sugestão para a próxima atualização. 🌱",
+                    "🌱"
+                )
+                speakThanks("Obrigado pela participação, $user! Guardamos sua sugestão para a próxima atualização.")
             } else {
                 addJobRef.value(user, label, avatar, null, null)
             }
@@ -149,6 +162,9 @@ fun PrinterHome() {
     addJobRef.value = addJob
     LaunchedEffect(Unit) { connectLive() }
     var updateStatus by remember { mutableStateOf("") }
+    var foodSuggestions by remember {
+        mutableStateOf(prefs.getStringSet("foodSuggestions", emptySet())?.sorted() ?: emptyList())
+    }
     val scope = rememberCoroutineScope()
     val checkUpdate: () -> Unit = {
         updateStatus = "Procurando atualização..."
@@ -239,6 +255,12 @@ fun PrinterHome() {
                     if (updateStatus.isNotBlank()) {
                         Text(updateStatus, fontSize = 11.sp)
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (foodSuggestions.isEmpty()) "Sugestões de alimentos: nenhuma ainda."
+                        else "Sugestões para a próxima atualização (${foodSuggestions.size}): " + foodSuggestions.joinToString(", "),
+                        fontSize = 11.sp
+                    )
                     Text(
                         "A ponte lê sua LIVE e manda os eventos com a foto de quem seguiu, curtiu, comentou ou mandou presente.",
                         fontSize = 11.sp
@@ -378,7 +400,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.6.0 • alimento saudável",
+                    "VM Soluções Digitais • Versão 0.7.0 • sugestões da LIVE",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
