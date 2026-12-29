@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-data class PrintJob(val name: String, val type: String, val time: String, val photo: Uri? = null, val image: Bitmap? = null, val photoUrl: String? = null)
+data class PrintJob(val name: String, val type: String, val time: String, val photo: Uri? = null, val image: Bitmap? = null, val photoUrl: String? = null, val detail: String? = null, val emoji: String? = null)
 
 @Composable
 fun VMTheme(content: @Composable () -> Unit) {
@@ -105,7 +105,7 @@ fun PrinterHome() {
             tts.speak(phrase, TextToSpeech.QUEUE_ADD, null, "vm-thanks")
         }
     }
-    val addJobRef = remember { mutableStateOf<(String, String, String?) -> Unit>({ _, _, _ -> }) }
+    val addJobRef = remember { mutableStateOf<(String, String, String?, String?, String?) -> Unit>({ _, _, _, _, _ -> }) }
     val connectLive: () -> Unit = {
         connectionStatus = "CONECTANDO"
         bridgeClient.connect(bridgeUrl, { connectionStatus = it }, { user, kind, detail, avatar ->
@@ -118,7 +118,19 @@ fun PrinterHome() {
                 "share" -> "COMPARTILHOU"
                 else -> kind.uppercase()
             }
-            addJobRef.value(user, label, avatar)
+            val food = if (kind == "comment") HealthyFoods.findInComment(detail) else null
+            if (food != null) {
+                addJobRef.value(
+                    "$user comentou: ${food.name}",
+                    "ALIMENTO SAUDÁVEL",
+                    avatar,
+                    "${food.emoji} ${food.name}\nVitaminas: ${food.vitamins}\nImportante para: ${food.bodyPart}\n${food.benefit}",
+                    food.emoji
+                )
+                speakThanks("${food.name}! Tem ${food.vitamins}. É importante para ${food.bodyPart.lowercase()}.")
+            } else {
+                addJobRef.value(user, label, avatar, null, null)
+            }
             when (kind) {
                 "follow" -> speakThanks("Obrigado, $user, por seguir! Seja bem-vindo à LIVE!")
                 "gift" -> speakThanks("Obrigado pelo presente, $user! Você é demais!")
@@ -129,8 +141,8 @@ fun PrinterHome() {
     }
     var showSettings by remember { mutableStateOf(false) }
 
-    val addJob: (String, String, String?) -> Unit = { name, type, avatar ->
-        jobs = (listOf(PrintJob(name, type, now(), photoUrl = avatar?.takeIf { it.isNotBlank() })) + jobs).take(100)
+    val addJob: (String, String, String?, String?, String?) -> Unit = { name, type, avatar, detail, emoji ->
+        jobs = (listOf(PrintJob(name, type, now(), photoUrl = avatar?.takeIf { it.isNotBlank() }, detail = detail, emoji = emoji)) + jobs).take(100)
         paperCount++
         printing = true
     }
@@ -297,16 +309,16 @@ fun PrinterHome() {
             }
             item {
                 Text("MODO 1 • IMPRESSÃO INDEPENDENTE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("Teste sem TikTok: use os exemplos ou envie uma foto da galeria.", color = Color.LightGray, fontSize = 11.sp)
+                Text("Teste sem TikTok: use os exemplos ou envie uma foto da galeria. Na LIVE, quem comentar um alimento saudável imprime o formulário com vitaminas e a parte do corpo.", color = Color.LightGray, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DemoButton("Seguir", Icons.Default.PersonAdd, Modifier.weight(1f)) {
-                        addJob("Novo seguidor", "NOVO SEGUIDOR", null); speakThanks("Obrigado por seguir! Seja bem-vindo à LIVE!")
+                        addJob("Novo seguidor", "NOVO SEGUIDOR", null, null, null); speakThanks("Obrigado por seguir! Seja bem-vindo à LIVE!")
                     }
                     DemoButton("Curtir", Icons.Default.Favorite, Modifier.weight(1f)) {
-                        addJob("Fã da LIVE", "CURTIU A LIVE", null)
+                        addJob("Fã da LIVE", "CURTIU A LIVE", null, null, null)
                     }
                     DemoButton("Presente", Icons.Default.CardGiftcard, Modifier.weight(1f)) {
-                        addJob("Presente recebido", "PRESENTE", null); speakThanks("Obrigado pelo presente! Você é demais!")
+                        addJob("Presente recebido", "PRESENTE", null, null, null); speakThanks("Obrigado pelo presente! Você é demais!")
                     }
                 }
             }
@@ -366,7 +378,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.5.0 • automático + atualização",
+                    "VM Soluções Digitais • Versão 0.6.0 • alimento saudável",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
@@ -457,7 +469,13 @@ fun PrinterMachine(printing: Boolean, paperOffset: Float, job: PrintJob?) {
                     contentScale = ContentScale.Crop
                 )
             }
+            if (job?.emoji != null) {
+                Text(job.emoji, fontSize = 44.sp)
+            }
             Text(job?.name ?: "Sua foto aparece aqui", color = Color(0xFF20283D), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            if (job?.detail != null) {
+                Text(job.detail, color = Color(0xFF20283D), fontSize = 11.sp, lineHeight = 15.sp)
+            }
             Text(job?.type ?: "CURTA • SIGA • COMPARTILHE", color = Color(0xFFEC3188), fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text("♥  VM IMPRESSORA LIVE  ♥", color = Color(0xFF2557C7), fontSize = 9.sp)
         }
