@@ -26,7 +26,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.delay\nimport androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.DisposableEffect
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -63,7 +64,11 @@ fun PrinterHome() {
     }
     var printing by remember { mutableStateOf(false) }
     var paperCount by remember { mutableIntStateOf(3) }
-    var username by remember { mutableStateOf("@seu_usuario") }
+    var username by remember { mutableStateOf("@vilson_vibes") }
+    var bridgeUrl by remember { mutableStateOf("wss://SEU-SERVIDOR/") }
+    var connectionStatus by remember { mutableStateOf("DESLIGADO") }
+    val bridgeClient = remember { TikTokBridgeClient() }
+    DisposableEffect(Unit) { onDispose { bridgeClient.disconnect() } }
     var showSettings by remember { mutableStateOf(false) }
 
     val addJob: (String, String) -> Unit = { name, type ->
