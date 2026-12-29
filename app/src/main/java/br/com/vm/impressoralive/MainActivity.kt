@@ -1,5 +1,6 @@
 package br.com.vm.impressoralive
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -38,7 +39,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-data class PrintJob(val name: String, val type: String, val time: String, val photo: Uri? = null)
+data class PrintJob(val name: String, val type: String, val time: String, val photo: Uri? = null, val image: Bitmap? = null)
 
 @Composable
 fun VMTheme(content: @Composable () -> Unit) {
@@ -78,6 +79,13 @@ fun PrinterHome() {
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) addPhotoJob(uri, { jobs = it }, { paperCount = it }, paperCount, { printing = true })
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            jobs = listOf(PrintJob("Foto da câmera", "IMPRESSÃO PELA CÂMERA", now(), image = bitmap)) + jobs
+            paperCount++
+            printing = true
+        }
     }
     LaunchedEffect(printing) {
         if (printing) {
@@ -129,7 +137,8 @@ fun PrinterHome() {
                 }
             }
             item {
-                Text("TESTAR IMPRESSORA", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("MODO 1 • IMPRESSÃO INDEPENDENTE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Teste sem TikTok: use os exemplos ou envie uma foto da galeria.", color = Color.LightGray, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DemoButton("Seguir", Icons.Default.PersonAdd, Modifier.weight(1f)) {
                         addJob("Novo seguidor", "NOVO SEGUIDOR")
@@ -143,16 +152,30 @@ fun PrinterHome() {
                 }
             }
             item {
-                Button(
-                    onClick = { picker.launch("image/*") },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00BFEA)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Default.AddPhotoAlternate, null, tint = Color(0xFF06111A))
-                    Spacer(Modifier.width(8.dp))
-                    Text("ESCOLHER FOTO PARA IMPRIMIR", color = Color(0xFF06111A), fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { picker.launch("image/*") },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00BFEA)),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(8.dp)
+                    ) {
+                        Icon(Icons.Default.AddPhotoAlternate, null, tint = Color(0xFF06111A))
+                        Spacer(Modifier.width(5.dp))
+                        Text("GALERIA", color = Color(0xFF06111A), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { camera.launch(null) },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(8.dp)
+                    ) {
+                        Icon(Icons.Default.PhotoCamera, null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("CÂMERA", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
                 }
+                Text("MODO 2 • CÂMERA DO CELULAR — tire uma foto e envie para a impressora virtual.", color = Color.LightGray, fontSize = 10.sp)
             }
             if (showSettings) {
                 item {
@@ -225,8 +248,11 @@ fun PrinterHome() {
                 }
             }
             item {
+                Text("MODO 3 • TIKTOK LIVE — conecte a ponte nas configurações para imprimir comentários, curtidas, presentes e novos seguidores.", color = Color.LightGray, fontSize = 10.sp)
+            }
+            item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.1.0 • Protótipo",
+                    "VM Soluções Digitais • Versão 0.2.0 • 3 modos",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
@@ -251,8 +277,8 @@ fun addPhotoJob(
 @Composable
 fun PrinterMachine(printing: Boolean, paperOffset: Float, job: PrintJob?) {
     val context = LocalContext.current
-    val bitmap = remember(job?.photo) {
-        job?.photo?.let { uri ->
+    val bitmap = remember(job?.photo, job?.image) {
+        job?.image ?: job?.photo?.let { uri ->
             runCatching {
                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
