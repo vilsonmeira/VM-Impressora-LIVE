@@ -1,0 +1,297 @@
+package br.com.vm.impressoralive
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.*
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { VMTheme { PrinterHome() } }
+    }
+}
+
+data class PrintJob(val name: String, val type: String, val time: String, val photo: Uri? = null)
+
+@Composable
+fun VMTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF00D9FF),
+            secondary = Color(0xFFFF3D9A),
+            background = Color(0xFF080B14),
+            surface = Color(0xFF111827)
+        ),
+        content = content
+    )
+}
+
+@Composable
+fun PrinterHome() {
+    var jobs by remember {
+        mutableStateOf(listOf(
+            PrintJob("Maria Silva", "NOVO SEGUIDOR", "07:21"),
+            PrintJob("João Santos", "CURTIU A LIVE", "07:20"),
+            PrintJob("Ana Souza", "PRESENTE", "07:18")
+        ))
+    }
+    var printing by remember { mutableStateOf(false) }
+    var paperCount by remember { mutableIntStateOf(3) }
+    var username by remember { mutableStateOf("@seu_usuario") }
+    var showSettings by remember { mutableStateOf(false) }
+
+    val addJob: (String, String) -> Unit = { name, type ->
+        jobs = listOf(PrintJob(name, type, now())) + jobs
+        paperCount++
+        printing = true
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) addPhotoJob(uri, { jobs = it }, { paperCount = it }, paperCount, { printing = true })
+    }
+    LaunchedEffect(printing) {
+        if (printing) {
+            delay(2300)
+            printing = false
+        }
+    }
+    val infinite = rememberInfiniteTransition(label = "paper")
+    val paperOffset by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = if (printing) 20f else 0f,
+        animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
+        label = "paperOffset"
+    )
+
+    Scaffold(containerColor = Color(0xFF080B14)) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("VM", color = Color(0xFF00D9FF), fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        Text("IMPRESSORA LIVE", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Sua LIVE vira lembrança impressa", color = Color.LightGray, fontSize = 12.sp)
+                    }
+                    IconButton(onClick = { showSettings = !showSettings }) {
+                        Icon(Icons.Default.Settings, "Configurações", tint = Color.White)
+                    }
+                }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).background(Color(0xFF32E875), CircleShape))
+                    Spacer(Modifier.width(7.dp))
+                    Text("MODO DEMONSTRAÇÃO", color = Color(0xFF32E875), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text("TikTok LIVE", color = Color(0xFFFF4A9B), fontWeight = FontWeight.Bold)
+                }
+            }
+            item { PrinterMachine(printing, paperOffset, jobs.firstOrNull()) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    StatCard("IMPRESSÕES", paperCount.toString(), Modifier.weight(1f))
+                    StatCard("NA FILA", jobs.size.toString(), Modifier.weight(1f))
+                    StatCard("STATUS", if (printing) "IMPRIMINDO" else "PRONTA", Modifier.weight(1f))
+                }
+            }
+            item {
+                Text("TESTAR IMPRESSORA", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DemoButton("Seguir", Icons.Default.PersonAdd, Modifier.weight(1f)) {
+                        addJob("Novo seguidor", "NOVO SEGUIDOR")
+                    }
+                    DemoButton("Curtir", Icons.Default.Favorite, Modifier.weight(1f)) {
+                        addJob("Fã da LIVE", "CURTIU A LIVE")
+                    }
+                    DemoButton("Presente", Icons.Default.CardGiftcard, Modifier.weight(1f)) {
+                        addJob("Presente recebido", "PRESENTE")
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = { picker.launch("image/*") },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00BFEA)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.AddPhotoAlternate, null, tint = Color(0xFF06111A))
+                    Spacer(Modifier.width(8.dp))
+                    Text("ESCOLHER FOTO PARA IMPRIMIR", color = Color(0xFF06111A), fontWeight = FontWeight.Bold)
+                }
+            }
+            if (showSettings) {
+                item {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text("Usuário TikTok (@)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Text(
+                        "A conexão automática com eventos TikTok será ativada em uma etapa separada.",
+                        color = Color.LightGray,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+            item { Text("FILA DE IMPRESSÃO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+            items(jobs) { job ->
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF141D2C), RoundedCornerShape(14.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(42.dp).background(Color(0xFF24354A), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(
+                            when (job.type) {
+                                "PRESENTE" -> Icons.Default.CardGiftcard
+                                "CURTIU A LIVE" -> Icons.Default.Favorite
+                                else -> Icons.Default.PersonAdd
+                            },
+                            null,
+                            tint = Color(0xFF00D9FF)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(job.name, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(job.type, color = Color(0xFF00D9FF), fontSize = 10.sp)
+                    }
+                    Text(job.time, color = Color.LightGray, fontSize = 11.sp)
+                }
+            }
+            item {
+                Text(
+                    "VM Soluções Digitais • Versão 0.1.0 • Protótipo",
+                    color = Color.Gray,
+                    fontSize = 10.sp,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+fun addPhotoJob(
+    uri: Uri,
+    updateJobs: (List<PrintJob>) -> Unit,
+    updateCount: (Int) -> Unit,
+    count: Int,
+    startPrinting: () -> Unit
+) {
+    updateJobs(listOf(PrintJob("Foto personalizada", "IMPRESSÃO MANUAL", now(), uri)))
+    updateCount(count + 1)
+    startPrinting()
+}
+
+@Composable
+fun PrinterMachine(printing: Boolean, paperOffset: Float, job: PrintJob?) {
+    val context = LocalContext.current
+    val bitmap = remember(job?.photo) {
+        job?.photo?.let { uri ->
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF25354A), Color(0xFF101725))))
+            .border(1.dp, Color(0xFF00BFEA).copy(alpha = .55f), RoundedCornerShape(22.dp))
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("LIVE • VM PRINT", color = Color(0xFF00D9FF), fontWeight = FontWeight.Black, fontSize = 12.sp)
+            Text(
+                if (printing) "● IMPRIMINDO" else "● ONLINE",
+                color = if (printing) Color(0xFFFFD166) else Color(0xFF32E875),
+                fontSize = 10.sp
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier.fillMaxWidth().height(115.dp).clip(RoundedCornerShape(14.dp))
+                .background(Brush.horizontalGradient(listOf(Color(0xFF39495C), Color(0xFF172333), Color(0xFF39495C)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.fillMaxWidth(.78f).height(72.dp).background(Color(0xFF05080D), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("VM  •  ◉ LIVE", color = Color(0xFF00D9FF), fontSize = 20.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth(.82f).offset(y = paperOffset.dp)
+                .background(Color(0xFFFFFDF5), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
+                .padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("OBRIGADO!", color = Color(0xFF172A72), fontWeight = FontWeight.Black, fontSize = 18.sp)
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Foto escolhida para impressão",
+                    modifier = Modifier.size(width = 88.dp, height = 66.dp).clip(RoundedCornerShape(8.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            Text(job?.name ?: "Sua foto aparece aqui", color = Color(0xFF20283D), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(job?.type ?: "CURTA • SIGA • COMPARTILHE", color = Color(0xFFEC3188), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text("♥  VM IMPRESSORA LIVE  ♥", color = Color(0xFF2557C7), fontSize = 9.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(if (printing) "A folha está avançando..." else "Aguardando próxima interação", color = Color.LightGray, fontSize = 11.sp)
+    }
+}
+
+@Composable
+fun StatCard(label: String, value: String, modifier: Modifier) {
+    Column(modifier.background(Color(0xFF141D2C), RoundedCornerShape(12.dp)).padding(10.dp)) {
+        Text(label, color = Color.LightGray, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+fun DemoButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier.height(46.dp), contentPadding = PaddingValues(4.dp)) {
+        Icon(icon, null, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, fontSize = 10.sp)
+    }
+}
+
+fun now(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
