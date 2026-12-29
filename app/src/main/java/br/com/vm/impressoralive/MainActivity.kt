@@ -107,7 +107,7 @@ fun PrinterHome() {
     }
     var lastLikePrintMs by remember { mutableStateOf(0L) }
     var foodSuggestions by remember {
-        mutableStateOf(prefs.getStringSet("foodSuggestions", emptySet())?.sorted() ?: emptyList())
+        mutableStateOf<List<String>>(prefs.getStringSet("foodSuggestions", emptySet<String>())?.sorted() ?: emptyList())
     }
     val addJobRef = remember { mutableStateOf<(String, String, String?, String?, String?) -> Unit>({ _, _, _, _, _ -> }) }
     val connectLive: () -> Unit = {
