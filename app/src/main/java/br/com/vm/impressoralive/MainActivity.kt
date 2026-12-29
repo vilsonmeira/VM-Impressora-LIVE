@@ -130,7 +130,7 @@ fun PrinterHome() {
                 speakThanks("${food.name}! Tem ${food.vitamins}. É importante para ${food.bodyPart.lowercase()}.")
             } else if (kind == "comment" && detail.trim().split(Regex("\\s+")).size <= 3 && detail.isNotBlank()) {
                 val suggestion = detail.trim().lowercase()
-                val updated = (foodSuggestions + suggestion).distinct().sorted()
+                val updated = ((prefs.getStringSet("foodSuggestions", emptySet()) ?: emptySet()) + suggestion).distinct().sorted()
                 foodSuggestions = updated
                 prefs.edit().putStringSet("foodSuggestions", updated.toSet()).apply()
                 addJobRef.value(
