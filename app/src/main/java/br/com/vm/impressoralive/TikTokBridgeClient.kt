@@ -16,9 +16,31 @@ class TikTokBridgeClient {
         .build()
     private var socket: WebSocket? = null
     private val main = Handler(Looper.getMainLooper())
+    private var manualDisconnect = false
+    private var lastUrl: String? = null
+    private var lastOnStatus: ((String) -> Unit)? = null
+    private var lastOnEvent: ((String, String, String, String) -> Unit)? = null
+    private var reconnectDelayMs = 3000L
+
+    private fun scheduleReconnect() {
+        val url = lastUrl ?: return
+        val onStatus = lastOnStatus ?: return
+        val onEvent = lastOnEvent ?: return
+        if (manualDisconnect) return
+        main.post { onStatus("RECONECTANDO automaticamente...") }
+        main.postDelayed({
+            if (!manualDisconnect) connect(url, onStatus, onEvent)
+        }, reconnectDelayMs)
+        reconnectDelayMs = minOf(reconnectDelayMs * 2, 30000L)
+    }
 
     fun connect(url: String, onStatus: (String) -> Unit, onEvent: (String, String, String, String) -> Unit) {
-        disconnect()
+        manualDisconnect = false
+        lastUrl = url
+        lastOnStatus = onStatus
+        lastOnEvent = onEvent
+        socket?.close(1000, "Reconectando")
+        socket = null
         val cleanUrl = url.trim()
         if (!cleanUrl.startsWith("wss://") && !cleanUrl.startsWith("ws://")) {
             onStatus("Informe um endereço WebSocket ws:// ou wss://")
@@ -27,6 +49,7 @@ class TikTokBridgeClient {
         val request = Request.Builder().url(cleanUrl).build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
+                reconnectDelayMs = 3000L
                 main.post { onStatus("PONTE CONECTADA • aguardando TikTok") }
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -59,15 +82,20 @@ class TikTokBridgeClient {
                 } catch (_: Exception) { }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
-                main.post { onStatus("ERRO NA PONTE: " + (t.message ?: "sem conexão")) }
+                scheduleReconnect()
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                main.post { onStatus("PONTE DESCONECTADA") }
+                if (manualDisconnect) {
+                    main.post { onStatus("DESLIGADO") }
+                } else {
+                    scheduleReconnect()
+                }
             }
         })
     }
 
     fun disconnect() {
+        manualDisconnect = true
         socket?.close(1000, "App desconectado")
         socket = null
     }

@@ -99,6 +99,28 @@ fun PrinterHome() {
             tts.speak(phrase, TextToSpeech.QUEUE_ADD, null, "vm-thanks")
         }
     }
+    val addJobRef = remember { mutableStateOf<(String, String, String?) -> Unit>({ _, _, _ -> }) }
+    val connectLive: () -> Unit = {
+        connectionStatus = "CONECTANDO"
+        bridgeClient.connect(bridgeUrl, { connectionStatus = it }, { user, kind, detail, avatar ->
+            val label = when (kind) {
+                "follow" -> "NOVO SEGUIDOR"
+                "gift" -> "PRESENTE: $detail"
+                "like" -> "CURTIU A LIVE"
+                "comment" -> "COMENTÁRIO: $detail"
+                "member" -> "ENTROU NA LIVE"
+                "share" -> "COMPARTILHOU"
+                else -> kind.uppercase()
+            }
+            addJobRef.value(user, label, avatar)
+            when (kind) {
+                "follow" -> speakThanks("Obrigado, $user, por seguir! Seja bem-vindo à LIVE!")
+                "gift" -> speakThanks("Obrigado pelo presente, $user! Você é demais!")
+                "share" -> speakThanks("Obrigado por compartilhar a LIVE, $user!")
+                "member" -> speakThanks("Bem-vindo à LIVE, $user!")
+            }
+        })
+    }
     var showSettings by remember { mutableStateOf(false) }
 
     val addJob: (String, String, String?) -> Unit = { name, type, avatar ->
@@ -106,6 +128,8 @@ fun PrinterHome() {
         paperCount++
         printing = true
     }
+    addJobRef.value = addJob
+    LaunchedEffect(Unit) { connectLive() }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             jobs = (listOf(PrintJob("Foto personalizada", "IMPRESSÃO MANUAL", now(), uri)) + jobs).take(100)
@@ -166,25 +190,7 @@ fun PrinterHome() {
             },
             confirmButton = {
                 Button(onClick = {
-                    connectionStatus = "CONECTANDO"
-                    bridgeClient.connect(bridgeUrl, { connectionStatus = it }, { user, kind, detail, avatar ->
-                        val label = when (kind) {
-                            "follow" -> "NOVO SEGUIDOR"
-                            "gift" -> "PRESENTE: $detail"
-                            "like" -> "CURTIU A LIVE"
-                            "comment" -> "COMENTÁRIO: $detail"
-                            "member" -> "ENTROU NA LIVE"
-                            "share" -> "COMPARTILHOU"
-                            else -> kind.uppercase()
-                        }
-                        addJob(user, label, avatar)
-                        when (kind) {
-                            "follow" -> speakThanks("Obrigado, $user, por seguir! Seja bem-vindo à LIVE!")
-                            "gift" -> speakThanks("Obrigado pelo presente, $user! Você é demais!")
-                            "share" -> speakThanks("Obrigado por compartilhar a LIVE, $user!")
-                            "member" -> speakThanks("Bem-vindo à LIVE, $user!")
-                        }
-                    })
+                    connectLive()
                     showSettings = false
                 }) { Text("CONECTAR LIVE") }
             },
@@ -315,7 +321,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.3.0 • foto do seguidor + voz",
+                    "VM Soluções Digitais • Versão 0.4.0 • tudo automático",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
