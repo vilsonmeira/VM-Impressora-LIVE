@@ -67,9 +67,24 @@ object HealthyFoods {
     fun findInComment(comment: String): HealthyFood? {
         val text = " " + normalize(comment) + " "
         return all
-            .flatMap { food -> (listOf(food.name) + food.aliases).map { normalize(it) to food } }
+            .flatMap { food ->
+                (listOf(food.name) + food.aliases).flatMap { term ->
+                    val n = normalize(term)
+                    listOf(n to food, (n + "s") to food, (n + "es") to food)
+                }
+            }
             .filter { (term, _) -> text.contains(" $term ") || text.contains(" $term,") || text.contains(" $term.") || text.contains(" $term!") }
             .maxByOrNull { it.first.length }
             ?.second
     }
+}
+
+object CommentFilter {
+    private val greetings = setOf(
+        "oi", "ola", "olá", "bom dia", "boa tarde", "boa noite", "obrigado", "obrigada",
+        "valeu", "legal", "top", "show", "parabens", "parabéns", "amem", "amém",
+        "boa", "muito bom", "gostei", "eu", "sim", "nao", "não", "kkk", "rsrs"
+    )
+    fun isGreeting(comment: String): Boolean =
+        comment.trim().lowercase().trim('.', '!', '?', ',') in greetings
 }

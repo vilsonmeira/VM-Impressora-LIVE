@@ -105,6 +105,7 @@ fun PrinterHome() {
             tts.speak(phrase, TextToSpeech.QUEUE_ADD, null, "vm-thanks")
         }
     }
+    var lastLikePrintMs by remember { mutableStateOf(0L) }
     val addJobRef = remember { mutableStateOf<(String, String, String?, String?, String?) -> Unit>({ _, _, _, _, _ -> }) }
     val connectLive: () -> Unit = {
         connectionStatus = "CONECTANDO"
@@ -118,6 +119,11 @@ fun PrinterHome() {
                 "share" -> "COMPARTILHOU"
                 else -> kind.uppercase()
             }
+            if (kind == "like") {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastLikePrintMs < 10000) return@connect
+                lastLikePrintMs = nowMs
+            }
             val food = if (kind == "comment") HealthyFoods.findInComment(detail) else null
             if (food != null) {
                 addJobRef.value(
@@ -128,7 +134,7 @@ fun PrinterHome() {
                     food.emoji
                 )
                 speakThanks("${food.name}! Tem ${food.vitamins}. É importante para ${food.bodyPart.lowercase()}.")
-            } else if (kind == "comment" && detail.trim().split(Regex("\\s+")).size <= 3 && detail.isNotBlank()) {
+            } else if (kind == "comment" && detail.trim().split(Regex("\\s+")).size <= 3 && detail.isNotBlank() && !CommentFilter.isGreeting(detail)) {
                 val suggestion = detail.trim().lowercase()
                 val updated = ((prefs.getStringSet("foodSuggestions", emptySet()) ?: emptySet()) + suggestion).distinct().sorted()
                 foodSuggestions = updated
@@ -232,7 +238,7 @@ fun PrinterHome() {
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it; prefs.edit().putString("username", it).apply() },
-                        label = { Text("Usuário TikTok (@)") },
+                        label = { Text("Usuário da LIVE (definido na ponte)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -400,7 +406,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.7.0 • sugestões da LIVE",
+                    "VM Soluções Digitais • Versão 0.8.0 • auditoria aplicada",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
