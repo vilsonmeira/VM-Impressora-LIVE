@@ -4,6 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.app.DownloadManager
+import android.content.Intent
+import android.os.Environment
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -130,6 +136,36 @@ fun PrinterHome() {
     }
     addJobRef.value = addJob
     LaunchedEffect(Unit) { connectLive() }
+    var updateStatus by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val checkUpdate: () -> Unit = {
+        updateStatus = "Procurando atualização..."
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = JSONObject(URL("https://github.com/vilsonmeira/VM-Impressora-LIVE/releases/latest/download/version.json").readText())
+                    json.getInt("versionCode") to json.getString("versionName")
+                }.getOrNull()
+            }
+            val currentCode = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+            }.getOrDefault(0)
+            when {
+                result == null -> updateStatus = "Não consegui verificar agora. Tente de novo com internet."
+                result.first <= currentCode -> updateStatus = "Você já está na versão mais nova (${result.second})."
+                else -> {
+                    updateStatus = "Baixando a versão ${result.second}... toque na notificação para instalar."
+                    val request = DownloadManager.Request(Uri.parse("https://github.com/vilsonmeira/VM-Impressora-LIVE/releases/latest/download/VM-Impressora-LIVE.apk"))
+                        .setTitle("VM Impressora LIVE ${result.second}")
+                        .setDescription("Atualização do aplicativo")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "VM-Impressora-LIVE-${result.second}.apk")
+                        .setMimeType("application/vnd.android.package-archive")
+                    (context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                }
+            }
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             jobs = (listOf(PrintJob("Foto personalizada", "IMPRESSÃO MANUAL", now(), uri)) + jobs).take(100)
@@ -182,6 +218,15 @@ fun PrinterHome() {
                     )
                     Spacer(Modifier.height(8.dp))
                     Text("Status: $connectionStatus", fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { checkUpdate() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.SystemUpdate, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("ATUALIZAR APLICATIVO")
+                    }
+                    if (updateStatus.isNotBlank()) {
+                        Text(updateStatus, fontSize = 11.sp)
+                    }
                     Text(
                         "A ponte lê sua LIVE e manda os eventos com a foto de quem seguiu, curtiu, comentou ou mandou presente.",
                         fontSize = 11.sp
@@ -321,7 +366,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.4.0 • tudo automático",
+                    "VM Soluções Digitais • Versão 0.5.0 • automático + atualização",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
