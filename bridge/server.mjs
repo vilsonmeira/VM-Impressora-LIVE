@@ -6,7 +6,8 @@ import { TikTokLiveConnection, WebcastEvent, ControlEvent, RoomIdRouteConfig } f
 RoomIdRouteConfig.skipFetchRoomIdFromEulerRoute = true;
 
 const PORT = Number(process.env.PORT || 3000);
-const USERNAME = (process.env.TIKTOK_USERNAME || 'vilson_vibes').replace(/^@/, '');
+let USERNAME = (process.env.TIKTOK_USERNAME || 'vilson_vibes').replace(/^@/, '');
+let currentLive = null;
 const RETRY_MS = Math.max(5000, Number(process.env.TIKTOK_RETRY_MS || 30000));
 const CONNECT_TIMEOUT_MS = Math.max(15000, Number(process.env.TIKTOK_CONNECT_TIMEOUT_MS || 60000));
 // Chave gratuita do Euler Stream (assinatura da conexão). Sem ela, algumas redes
@@ -46,6 +47,24 @@ const broadcastStatus = () => broadcast({ type: 'status', status: tiktokStatus, 
 wss.on('connection', socket => {
   socket.send(JSON.stringify({ type: 'status', status: 'bridge_connected', username: USERNAME }));
   socket.send(JSON.stringify({ type: 'status', status: tiktokStatus, username: USERNAME }));
+  socket.on('message', raw => {
+    try {
+      const msg = JSON.parse(raw.toString());
+      if (msg.type === 'set_username' && typeof msg.username === 'string') {
+        const next = msg.username.trim().replace(/^@/, '');
+        if (next && next !== USERNAME) {
+          USERNAME = next;
+          console.log(`Usuário da LIVE alterado pelo app para @${USERNAME}`);
+          try { currentLive?.disconnect(); } catch {}
+          currentLive = null;
+          tiktokStatus = 'waiting_live';
+          if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+          broadcastStatus();
+          setTimeout(connectToLive, 500);
+        }
+      }
+    } catch {}
+  });
 });
 
 function avatarOf(user) {
@@ -114,6 +133,7 @@ async function connectToLive() {
   connecting = true;
   attempt++;
   const live = new TikTokLiveConnection(USERNAME, SIGN_API_KEY ? { apiKey: SIGN_API_KEY } : {});
+  currentLive = live;
   attachEventHandlers(live);
   try {
     const state = await Promise.race([

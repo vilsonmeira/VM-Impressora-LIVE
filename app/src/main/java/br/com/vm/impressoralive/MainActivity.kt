@@ -121,7 +121,7 @@ fun PrinterHome() {
     val addJobRef = remember { mutableStateOf<(String, String, String?, String?, String?) -> Unit>({ _, _, _, _, _ -> }) }
     val connectLive: () -> Unit = {
         connectionStatus = "CONECTANDO"
-        bridgeClient.connect(bridgeUrl, { connectionStatus = it }, { user, kind, detail, avatar ->
+        bridgeClient.connect(bridgeUrl, username, { connectionStatus = it }, { user, kind, detail, avatar ->
             val label = when (kind) {
                 "follow" -> "NOVO SEGUIDOR"
                 "gift" -> "PRESENTE: $detail"
@@ -273,7 +273,7 @@ fun PrinterHome() {
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it; prefs.edit().putString("username", it).apply() },
-                        label = { Text("Usuário da LIVE (definido na ponte)") },
+                        label = { Text("Seu usuário do TikTok (@)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -528,7 +528,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 1.1.1 • ranking, meta e sorteio",
+                    "VM Soluções Digitais • Versão 1.2.0 • integração com seu TikTok",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)

@@ -18,6 +18,7 @@ class TikTokBridgeClient {
     private val main = Handler(Looper.getMainLooper())
     private var manualDisconnect = false
     private var lastUrl: String? = null
+    private var lastUsername: String = ""
     private var lastOnStatus: ((String) -> Unit)? = null
     private var lastOnEvent: ((String, String, String, String) -> Unit)? = null
     private var reconnectDelayMs = 3000L
@@ -29,14 +30,15 @@ class TikTokBridgeClient {
         if (manualDisconnect) return
         main.post { onStatus("RECONECTANDO automaticamente...") }
         main.postDelayed({
-            if (!manualDisconnect) connect(url, onStatus, onEvent)
+            if (!manualDisconnect) connect(url, lastUsername, onStatus, onEvent)
         }, reconnectDelayMs)
         reconnectDelayMs = minOf(reconnectDelayMs * 2, 30000L)
     }
 
-    fun connect(url: String, onStatus: (String) -> Unit, onEvent: (String, String, String, String) -> Unit) {
+    fun connect(url: String, tiktokUsername: String = "", onStatus: (String) -> Unit, onEvent: (String, String, String, String) -> Unit) {
         manualDisconnect = false
         lastUrl = url
+        lastUsername = tiktokUsername
         lastOnStatus = onStatus
         lastOnEvent = onEvent
         socket?.close(1000, "Reconectando")
@@ -50,6 +52,9 @@ class TikTokBridgeClient {
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
                 reconnectDelayMs = 3000L
+                if (lastUsername.isNotBlank()) {
+                    webSocket.send(JSONObject().put("type", "set_username").put("username", lastUsername).toString())
+                }
                 main.post { onStatus("PONTE CONECTADA • aguardando TikTok") }
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
