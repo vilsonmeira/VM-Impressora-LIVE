@@ -10,8 +10,8 @@ android {
         applicationId = "br.com.vm.impressoralive"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.2.1"
+        versionCode = 15
+        versionName = "1.3.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

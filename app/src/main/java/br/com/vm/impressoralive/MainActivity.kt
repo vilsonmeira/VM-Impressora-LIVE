@@ -17,6 +17,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
 import android.speech.tts.TextToSpeech
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -115,6 +117,28 @@ fun PrinterHome() {
     var participants by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var sessionFollowers by remember { mutableIntStateOf(0) }
     var raffleWinner by remember { mutableStateOf<String?>(null) }
+    var palavraCategoria by remember { mutableStateOf("") }
+    var palavraSecreta by remember { mutableStateOf("") }
+    var palavraVencedor by remember { mutableStateOf<String?>(null) }
+    val palavrasJogo = remember { listOf(
+        "animal" to "tigre", "animal" to "elefante", "animal" to "borboleta", "animal" to "tartaruga",
+        "fruta" to "banana", "fruta" to "abacaxi", "fruta" to "morango", "fruta" to "melancia",
+        "esporte" to "futebol", "esporte" to "natação", "esporte" to "vôlei", "esporte" to "corrida",
+        "profissão" to "eletricista", "profissão" to "professor", "profissão" to "bombeiro",
+        "natureza" to "cachoeira", "natureza" to "montanha", "natureza" to "floresta"
+    ) }
+    fun novaPalavra() {
+        val (cat, pal) = palavrasJogo.random()
+        palavraCategoria = cat; palavraSecreta = pal; palavraVencedor = null
+        PrinterState.update("Jogo da Palavra", "ADIVINHE A PALAVRA", "Categoria: $cat • ${pal.length} letras • comente seu palpite!", "🎮", null)
+        speakThanks("Jogo da palavra! Categoria $cat, com ${pal.length} letras. Comentem o palpite!")
+    }
+    fun somImpressora() {
+        runCatching {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+        }
+    }
     var foodSuggestions by remember {
         mutableStateOf<List<String>>(prefs.getStringSet("foodSuggestions", emptySet<String>())?.sorted() ?: emptyList())
     }
@@ -138,6 +162,14 @@ fun PrinterHome() {
             }
             participants = participants + (user to ((participants[user] ?: 0) + 1))
             if (kind == "follow") sessionFollowers++
+            if (kind == "comment" && palavraSecreta.isNotBlank() && palavraVencedor == null &&
+                detail.trim().lowercase() == palavraSecreta.lowercase()) {
+                palavraVencedor = user
+                participants = participants + (user to ((participants[user] ?: 0) + 10))
+                PrinterState.update(user, "ACERTOU A PALAVRA!", "Parabéns, $user! A palavra era ${palavraSecreta.uppercase()} (+10 pontos no ranking) 🏆", "🏆", avatar)
+                speakThanks("Parabéns, $user! Você acertou a palavra ${palavraSecreta} e ganhou dez pontos!")
+                somImpressora()
+            }
             val food = if (kind == "comment") HealthyFoods.findInComment(detail) else null
             if (food != null) {
                 addJobRef.value(
@@ -497,6 +529,24 @@ fun PrinterHome() {
                 if (raffleWinner != null) {
                     Text("🎉 Ganhador: $raffleWinner", color = Color(0xFF32E875), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
+                Spacer(Modifier.height(10.dp))
+                Text("🎮 Jogo da Palavra", color = Color(0xFF00D9FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(
+                    when {
+                        palavraSecreta.isBlank() -> "Sorteie uma palavra e peça palpites nos comentários. Quem acertar ganha +10 pontos no ranking."
+                        palavraVencedor != null -> "🏆 $palavraVencedor acertou: ${palavraSecreta.uppercase()} (categoria $palavraCategoria)"
+                        else -> "Categoria: $palavraCategoria • ${palavraSecreta.length} letras • aguardando palpite nos comentários..."
+                    },
+                    color = Color.LightGray, fontSize = 11.sp
+                )
+                Button(
+                    onClick = { novaPalavra() },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00A8CC)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(if (palavraSecreta.isBlank()) "COMEÇAR JOGO DA PALAVRA" else "NOVA PALAVRA", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
             }
             item { Text("FILA DE IMPRESSÃO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
             items(jobs) { job ->
@@ -528,7 +578,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 1.2.1 • ícone novo",
+                    "VM Soluções Digitais • Versão 1.3.0 • jogo da palavra",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
