@@ -338,6 +338,21 @@ fun PrinterHome() {
                         Text("VM", color = Color(0xFF00D9FF), fontSize = 14.sp, fontWeight = FontWeight.Black)
                         Text("IMPRESSORA LIVE", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
                         Text("Sua LIVE vira lembrança impressa", color = Color.LightGray, fontSize = 12.sp)
+                        val appVersion = remember {
+                            runCatching {
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                            }.getOrNull() ?: "1.1.1"
+                        }
+                        Text(
+                            "Versão atual: $appVersion",
+                            color = Color(0xFF00D9FF),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .background(Color(0xFF141D2C), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
                     IconButton(onClick = { showSettings = !showSettings }) {
                         Icon(Icons.Default.Settings, "Configurações", tint = Color.White)
@@ -513,7 +528,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 1.1.0 • ranking, meta e sorteio",
+                    "VM Soluções Digitais • Versão 1.1.1 • ranking, meta e sorteio",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
