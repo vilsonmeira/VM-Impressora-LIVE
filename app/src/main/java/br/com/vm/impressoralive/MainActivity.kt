@@ -231,6 +231,34 @@ fun PrinterHome() {
             }
         }
     }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            jobs = (listOf(PrintJob("Foto personalizada", "IMPRESSÃO MANUAL", now(), uri)) + jobs).take(100)
+            paperCount++
+            printing = true
+        }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            jobs = (listOf(PrintJob("Foto da câmera", "IMPRESSÃO PELA CÂMERA", now(), image = bitmap)) + jobs).take(100)
+            paperCount++
+            printing = true
+        }
+    }
+    LaunchedEffect(printing) {
+        if (printing) {
+            delay(2300)
+            printing = false
+        }
+    }
+    val infinite = rememberInfiniteTransition(label = "paper")
+    val paperOffset by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = if (printing) 20f else 0f,
+        animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
+        label = "paperOffset"
+    )
+
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
