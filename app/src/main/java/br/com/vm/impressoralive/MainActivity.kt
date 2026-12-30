@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.app.DownloadManager
 import android.content.Intent
 import android.os.Environment
+import android.net.Uri as AndroidUri
+import android.provider.Settings
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -164,6 +166,7 @@ fun PrinterHome() {
     var showSettings by remember { mutableStateOf(false) }
 
     val addJob: (String, String, String?, String?, String?) -> Unit = { name, type, avatar, detail, emoji ->
+        PrinterState.update(name, type, detail, emoji, avatar?.takeIf { it.isNotBlank() })
         jobs = (listOf(PrintJob(name, type, now(), photoUrl = avatar?.takeIf { it.isNotBlank() }, detail = detail, emoji = emoji)) + jobs).take(100)
         paperCount++
         printing = true
@@ -327,6 +330,34 @@ fun PrinterHome() {
                 }
                 Text("A impressora fala o nome de quem seguir, mandar presente, compartilhar ou entrar na LIVE.", color = Color.LightGray, fontSize = 10.sp)
             }
+            item {
+                Button(
+                    onClick = {
+                        if (Settings.canDrawOverlays(context)) {
+                            context.startService(Intent(context, OverlayService::class.java))
+                            updateStatus = "Janela flutuante ligada. Abra o TikTok e entre ao vivo; arraste a impressora para o canto que quiser."
+                        } else {
+                            updateStatus = "Permita 'exibir sobre outros apps' para a impressora flutuar sobre a LIVE."
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    AndroidUri.parse("package:" + context.packageName)
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF3D9A)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.PictureInPictureAlt, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("JANELA FLUTUANTE SOBRE A LIVE", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                if (updateStatus.isNotBlank()) {
+                    Text(updateStatus, color = Color.LightGray, fontSize = 11.sp)
+                }
+            }
             item { PrinterMachine(printing, paperOffset, jobs.firstOrNull()) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -406,7 +437,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.8.0 • auditoria aplicada",
+                    "VM Soluções Digitais • Versão 0.9.0 • janela flutuante",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
