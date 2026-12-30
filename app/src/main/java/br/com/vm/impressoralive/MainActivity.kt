@@ -12,6 +12,10 @@ import android.provider.Settings
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipInputStream
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -176,11 +180,11 @@ fun PrinterHome() {
     var updateStatus by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val checkUpdate: () -> Unit = {
-        updateStatus = "Procurando atualização..."
+        updateStatus = "Procurando atualização no GitHub..."
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val json = JSONObject(URL("https://github.com/vilsonmeira/VM-Impressora-LIVE/releases/latest/download/version.json").readText())
+                    val json = JSONObject(URL("https://raw.githubusercontent.com/vilsonmeira/VM-Impressora-LIVE/main/version.json").readText())
                     json.getInt("versionCode") to json.getString("versionName")
                 }.getOrNull()
             }
@@ -191,47 +195,42 @@ fun PrinterHome() {
                 result == null -> updateStatus = "Não consegui verificar agora. Tente de novo com internet."
                 result.first <= currentCode -> updateStatus = "Você já está na versão mais nova (${result.second})."
                 else -> {
-                    updateStatus = "Baixando a versão ${result.second}... toque na notificação para instalar."
-                    val request = DownloadManager.Request(Uri.parse("https://github.com/vilsonmeira/VM-Impressora-LIVE/releases/latest/download/VM-Impressora-LIVE.apk"))
-                        .setTitle("VM Impressora LIVE ${result.second}")
-                        .setDescription("Atualização do aplicativo")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "VM-Impressora-LIVE-${result.second}.apk")
-                        .setMimeType("application/vnd.android.package-archive")
-                    (context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                    updateStatus = "Nova atualização ${result.second} disponível! Baixando direto do GitHub..."
+                    val apkFile = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val dir = File(context.getExternalFilesDir(null), "updates").apply { mkdirs() }
+                            val zipUrl = URL("https://nightly.link/vilsonmeira/VM-Impressora-LIVE/workflows/android-build/main/VM-Impressora-LIVE-debug.zip")
+                            var found: File? = null
+                            ZipInputStream(zipUrl.openStream()).use { zip ->
+                                var entry = zip.nextEntry
+                                while (entry != null) {
+                                    if (entry.name.endsWith(".apk")) {
+                                        val out = File(dir, "VM-Impressora-LIVE-${result.second}.apk")
+                                        FileOutputStream(out).use { zip.copyTo(it) }
+                                        found = out
+                                        break
+                                    }
+                                    entry = zip.nextEntry
+                                }
+                            }
+                            found
+                        }.getOrNull()
+                    }
+                    if (apkFile != null && apkFile.exists()) {
+                        updateStatus = "Atualização ${result.second} baixada. Toque em Instalar."
+                        val uri = FileProvider.getUriForFile(context, "br.com.vm.impressoralive.fileprovider", apkFile)
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    } else {
+                        updateStatus = "A atualização ${result.second} existe, mas o download falhou. Tente de novo."
+                    }
                 }
             }
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            jobs = (listOf(PrintJob("Foto personalizada", "IMPRESSÃO MANUAL", now(), uri)) + jobs).take(100)
-            paperCount++
-            printing = true
-        }
-    }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) {
-            jobs = listOf(PrintJob("Foto da câmera", "IMPRESSÃO PELA CÂMERA", now(), image = bitmap)) + jobs
-            paperCount++
-            printing = true
-        }
-    }
-    LaunchedEffect(printing) {
-        if (printing) {
-            delay(2300)
-            printing = false
-        }
-    }
-    val infinite = rememberInfiniteTransition(label = "paper")
-    val paperOffset by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = if (printing) 20f else 0f,
-        animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Reverse),
-        label = "paperOffset"
-    )
-
-
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
@@ -437,7 +436,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 0.9.0 • janela flutuante",
+                    "VM Soluções Digitais • Versão 1.0.0 • atualização do GitHub",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
