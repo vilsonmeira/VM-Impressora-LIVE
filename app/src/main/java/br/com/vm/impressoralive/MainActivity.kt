@@ -143,9 +143,10 @@ fun PrinterHome() {
         mutableStateOf<List<String>>(prefs.getStringSet("foodSuggestions", emptySet<String>())?.sorted() ?: emptyList())
     }
     val addJobRef = remember { mutableStateOf<(String, String, String?, String?, String?) -> Unit>({ _, _, _, _, _ -> }) }
-    val connectLive: () -> Unit = {
-        connectionStatus = "CONECTANDO"
-        bridgeClient.connect(bridgeUrl, username, { connectionStatus = it }, { user, kind, detail, avatar ->
+    val handleEventRef = remember { mutableStateOf<(String, String, String, String) -> Unit>({ _, _, _, _ -> }) }
+    var simulando by remember { mutableStateOf(false) }
+    var simulacaoProgresso by remember { mutableIntStateOf(0) }
+    val handleEvent: (String, String, String, String) -> Unit = handleEvent@{ user, kind, detail, avatar ->
             val label = when (kind) {
                 "follow" -> "NOVO SEGUIDOR"
                 "gift" -> "PRESENTE: $detail"
@@ -157,7 +158,7 @@ fun PrinterHome() {
             }
             if (kind == "like") {
                 val nowMs = System.currentTimeMillis()
-                if (nowMs - lastLikePrintMs < 10000) return@connect
+                if (nowMs - lastLikePrintMs < 10000) return@handleEvent
                 lastLikePrintMs = nowMs
             }
             participants = participants + (user to ((participants[user] ?: 0) + 1))
@@ -202,7 +203,41 @@ fun PrinterHome() {
                 "share" -> speakThanks("Obrigado por compartilhar a LIVE, $user!")
                 "member" -> speakThanks("Bem-vindo à LIVE, $user!")
             }
-        })
+    }
+    handleEventRef.value = handleEvent
+    val connectLive: () -> Unit = {
+        connectionStatus = "CONECTANDO"
+        bridgeClient.connect(bridgeUrl, username, { connectionStatus = it }, handleEvent)
+    }
+
+    val scope = rememberCoroutineScope()
+    val simularLive: () -> Unit = {
+        if (!simulando) {
+            simulando = true
+            simulacaoProgresso = 0
+            scope.launch {
+                val nomes = listOf("Ana","Bruno","Carla","Diego","Elisa","Felipe","Gabi","Heitor","Igor","Julia","Kaique","Larissa","Marcos","Nina","Otavio","Paula","Rafael","Sofia","Thiago","Valentina")
+                val alimentos = listOf("banana","maçã","cenoura","abacate","laranja","brócolis","morango","aveia")
+                speakThanks("Simulação local iniciada. Cem seguidores fictícios entrando, sem tocar na sua conta do TikTok.")
+                for (i in 1..100) {
+                    if (!simulando) break
+                    val nome = nomes[(i - 1) % nomes.size] + (100 + i)
+                    when (i % 5) {
+                        0 -> handleEventRef.value(nome, "gift", "Rosa 🌹", "")
+                        1 -> handleEventRef.value(nome, "follow", "", "")
+                        2 -> handleEventRef.value(nome, "member", "", "")
+                        3 -> handleEventRef.value(nome, "comment", alimentos[i % alimentos.size], "")
+                        else -> handleEventRef.value(nome, "like", "", "")
+                    }
+                    simulacaoProgresso = i
+                    delay(1400)
+                }
+                simulando = false
+                if (simulacaoProgresso >= 100) speakThanks("Simulação concluída! Cem interações fictícias impressas.")
+            }
+        } else {
+            simulando = false
+        }
     }
     var showSettings by remember { mutableStateOf(false) }
 
@@ -215,7 +250,6 @@ fun PrinterHome() {
     addJobRef.value = addJob
     LaunchedEffect(Unit) { connectLive() }
     var updateStatus by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
     val checkUpdate: () -> Unit = {
         updateStatus = "Procurando atualização no GitHub..."
         scope.launch {
@@ -548,6 +582,22 @@ fun PrinterHome() {
                     Text(if (palavraSecreta.isBlank()) "COMEÇAR JOGO DA PALAVRA" else "NOVA PALAVRA", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
+            item {
+                Text("SIMULAÇÃO LOCAL (sem TikTok)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("100 seguidores fictícios entrando alternado: seguir, entrar, comentar alimento, curtir e presente. Acontece só neste aparelho, não toca na sua conta nem viola regra nenhuma.", color = Color.LightGray, fontSize = 11.sp)
+                if (simulando || simulacaoProgresso > 0) {
+                    Text("Simulação: $simulacaoProgresso de 100", color = Color(0xFF32E875), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    LinearProgressIndicator(progress = { simulacaoProgresso / 100f }, modifier = Modifier.fillMaxWidth().height(10.dp), color = Color(0xFF32E875))
+                }
+                Button(
+                    onClick = { simularLive() },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (simulando) Color(0xFFB00020) else Color(0xFF7B2D8E)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(if (simulando) "PARAR SIMULAÇÃO" else "🎬 SIMULAR LIVE COM 100 SEGUIDORES", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
             item { Text("FILA DE IMPRESSÃO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
             items(jobs) { job ->
                 Row(
@@ -578,7 +628,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 1.3.0 • jogo da palavra",
+                    "VM Soluções Digitais • Versão 1.4.0 • simulação 100 seguidores",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
