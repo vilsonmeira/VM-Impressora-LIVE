@@ -528,7 +528,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 1.2.0 • integração com seu TikTok",
+                    "VM Soluções Digitais • Versão 1.2.1 • ícone novo",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)

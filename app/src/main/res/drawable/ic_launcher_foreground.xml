@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- papel saindo -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M38,18 h32 v22 h-32 z"/>
+    <path android:fillColor="#FF2D78"
+        android:pathData="M43,24 h22 v4 h-22 z"/>
+    <path android:fillColor="#B9C6D8"
+        android:pathData="M43,31 h22 v3 h-22 z M43,36 h14 v3 h-14 z"/>
+    <!-- corpo da impressora -->
+    <path android:fillColor="#141D2C"
+        android:pathData="M24,40 h60 a6,6 0,0 1,6 6 v20 a6,6 0,0 1,-6 6 h-60 a6,6 0,0 1,-6 -6 v-20 a6,6 0,0 1,6 -6 z"/>
+    <path android:fillColor="#FF2D78"
+        android:pathData="M24,40 h60 a6,6 0,0 1,6 6 v4 h-72 v-4 a6,6 0,0 1,6 -6 z"/>
+    <!-- folha impressa -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M38,58 h32 v30 a3,3 0,0 1,-3 3 h-26 a3,3 0,0 1,-3 -3 z"/>
+    <path android:fillColor="#FF2D78"
+        android:pathData="M54,66 m-6,0 a6,6 0,1 0,12 0 a6,6 0,1 0,-12 0"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M51.5,62.5 l7,3.5 l-7,3.5 z"/>
+    <path android:fillColor="#B9C6D8"
+        android:pathData="M43,76 h22 v3 h-22 z M43,82 h16 v3 h-16 z"/>
+    <!-- luz LIVE -->
+    <path android:fillColor="#32E875"
+        android:pathData="M82,54 m-3,0 a3,3 0,1 0,6 0 a3,3 0,1 0,-6 0"/>
+</vector>
