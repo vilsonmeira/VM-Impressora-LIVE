@@ -112,6 +112,9 @@ fun PrinterHome() {
         }
     }
     var lastLikePrintMs by remember { mutableStateOf(0L) }
+    var participants by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var sessionFollowers by remember { mutableIntStateOf(0) }
+    var raffleWinner by remember { mutableStateOf<String?>(null) }
     var foodSuggestions by remember {
         mutableStateOf<List<String>>(prefs.getStringSet("foodSuggestions", emptySet<String>())?.sorted() ?: emptyList())
     }
@@ -133,6 +136,8 @@ fun PrinterHome() {
                 if (nowMs - lastLikePrintMs < 10000) return@connect
                 lastLikePrintMs = nowMs
             }
+            participants = participants + (user to ((participants[user] ?: 0) + 1))
+            if (kind == "follow") sessionFollowers++
             val food = if (kind == "comment") HealthyFoods.findInComment(detail) else null
             if (food != null) {
                 addJobRef.value(
@@ -434,6 +439,50 @@ fun PrinterHome() {
                 }
                 Text("MODO 2 • CÂMERA DO CELULAR — tire uma foto e envie para a impressora virtual.", color = Color.LightGray, fontSize = 10.sp)
             }
+            item {
+                Text("INTERAÇÃO DA LIVE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Meta de novos seguidores nesta LIVE: $sessionFollowers de 100", color = Color.LightGray, fontSize = 11.sp)
+                LinearProgressIndicator(
+                    progress = { (sessionFollowers.coerceAtMost(100)) / 100f },
+                    modifier = Modifier.fillMaxWidth().height(10.dp),
+                    color = Color(0xFF32E875)
+                )
+                Spacer(Modifier.height(8.dp))
+                val top = participants.entries.sortedByDescending { it.value }.take(5)
+                if (top.isEmpty()) {
+                    Text("Ranking: aguardando participantes. Quem seguir, comentar, curtir ou mandar presente entra no ranking.", color = Color.LightGray, fontSize = 11.sp)
+                } else {
+                    Text("🏆 Ranking da LIVE", color = Color(0xFFFFD166), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    top.forEachIndexed { index, entry ->
+                        Text("${index + 1}º ${entry.key} — ${entry.value} interações", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val names = participants.keys.toList()
+                        if (names.isEmpty()) {
+                            raffleWinner = null
+                            updateStatus = "Sorteio: ainda não há participantes nesta LIVE."
+                        } else {
+                            val winner = names.random()
+                            raffleWinner = winner
+                            PrinterState.update(winner, "GANHADOR DO SORTEIO", "Parabéns, $winner! Você ganhou o sorteio da LIVE! 🎉", "🎉", null)
+                            speakThanks("E o ganhador do sorteio é... $winner! Parabéns!")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD166)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(Icons.Default.Celebration, null, tint = Color(0xFF06111A))
+                    Spacer(Modifier.width(6.dp))
+                    Text("SORTEAR PARTICIPANTE", color = Color(0xFF06111A), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                if (raffleWinner != null) {
+                    Text("🎉 Ganhador: $raffleWinner", color = Color(0xFF32E875), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
             item { Text("FILA DE IMPRESSÃO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
             items(jobs) { job ->
                 Row(
@@ -464,7 +513,7 @@ fun PrinterHome() {
             }
             item {
                 Text(
-                    "VM Soluções Digitais • Versão 1.0.0 • atualização do GitHub",
+                    "VM Soluções Digitais • Versão 1.1.0 • ranking, meta e sorteio",
                     color = Color.Gray,
                     fontSize = 10.sp,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
